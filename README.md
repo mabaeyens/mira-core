@@ -316,11 +316,11 @@ Among other things the tests cover: search trigger behaviour, `fetch_url` dispat
 
 ## Development Workflow
 
-I'm not a software engineer. I build Mira with AI coding assistants, mainly Claude Code, which writes most of the code from my instructions.
+I'm an architect who builds, not a software engineer. I build Mira with AI coding assistants, mainly Claude Code, which writes most of the code from my instructions.
 
-- **Direction:** I decide what Mira does and how it should behave, and I test it on my own Mac.
-- **Code:** most of it is written by the assistant. I don't review every line, and I can't promise it is free of bugs or security flaws.
-- **Checks:** a test suite and measurements on my own hardware (the benchmark scripts are in `scripts/`, results in `docs/`). They find problems. They don't prove there are none.
+- **Design:** I decide what Mira does and how it should behave.
+- **Code:** most of it is written by the assistant, not by hand.
+- **Review and testing:** I review the result and test it on my own devices (Mac, iPhone, iPad, Watch and Pebble), with a test suite and measurements (benchmark scripts in `scripts/`, results in `docs/`). That finds problems, but it is not bug free and never will be. Don't assume the code is free of bugs or security flaws.
 
 ## Acknowledgements
 
