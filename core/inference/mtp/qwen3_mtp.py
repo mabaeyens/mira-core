@@ -1,8 +1,8 @@
 """Model-side MTP head for Qwen3.5/3.6 (dense + MoE), attached to mlx-lm.
 
-Original mira code. The mechanism is understood from mlx-lm PR #990 and omlx's
-Apache-2.0 ``patches/mlx_lm_mtp`` reference; this is a fresh implementation scoped
-to what mira runs (Qwen3.6 MoE, width-1). See package docstring for why this is a
+Mercilessly borrowed in parts from mlx-lm (``qwen3_5.py``, MIT) and omlx's
+Apache-2.0 ``patches/mlx_lm_mtp`` (``qwen35_model.py``), with the mechanism from
+mlx-lm PR #990; see NOTICE. Scoped to what mira runs (Qwen3.6 MoE, width-1). See package docstring for why this is a
 patch of ``mlx_lm.models.qwen3_5`` rather than a subclass.
 
 Scope of THIS slice (spec §5.1 head + §5.2 sidecar/sanitize):

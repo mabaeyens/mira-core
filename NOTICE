@@ -3,11 +3,11 @@ Copyright (c) Miguel A. Baeyens
 
 This product includes original code (core/inference/mtp/) implementing
 Multi-Token Prediction (MTP) self-speculative decoding for Qwen3.5/3.6 models.
-That code is Mira's own and is released under Mira's MIT License (see LICENSE).
-
-The MTP mechanism was studied from the following works. No source code from
-them is copied into this repository; they are acknowledged here because ideas
-and conventions were learned from them:
+That code is released under Mira's MIT License (see LICENSE). Parts of it were
+mercilessly borrowed from the works below: a line-by-line comparison found
+passages of up to 16 consecutive lines in core/inference/mtp/qwen3_mtp.py that
+match oMLX's patches/mlx_lm_mtp/qwen35_model.py and mlx-lm's qwen3_5.py. They are
+acknowledged here, and the mechanism and conventions were learned from them:
 
   - oMLX (https://github.com/jundot/omlx)
     Copyright (c) jundot
