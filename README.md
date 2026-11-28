@@ -4,7 +4,7 @@ A local AI assistant with autonomous web search, file attachments (PDF/HTML/imag
 
 Inference, embeddings and reranking run locally, with no cloud model API and no API key. Web search and page fetches do go out to the internet (see Features). The default backend is **mira-mlx**, Mira's own MLX-based inference server (bundled, no extra app to install); [oMLX](https://omlx.ai) is the alternative, and mlx-lm and vllm-mlx can also be selected. RAG embeddings use `sentence-transformers` (`nomic-ai/nomic-embed-text-v1.5`) locally.
 
-I'm not a software engineer. I build Mira with AI coding assistants (see [Development Workflow](#development-workflow)), and it is a personal project, so expect rough edges. It comes with no warranty (see [License](#license)).
+I am an architect who builds. I build Mira with AI coding assistants (see [Development Workflow](#development-workflow)), and it is a personal project, so expect rough edges. It comes with no warranty (see [License](#license)).
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 
@@ -316,7 +316,7 @@ Among other things the tests cover: search trigger behaviour, `fetch_url` dispat
 
 ## Development Workflow
 
-I'm an architect who builds, not a software engineer. I build Mira with AI coding assistants, mainly Claude Code, which writes most of the code from my instructions.
+I am an architect who builds. I build with AI coding assistants (mainly Claude Code), designing, reviewing and testing the result. The assistant writes most of the code from my instructions.
 
 - **Design:** I decide what Mira does and how it should behave.
 - **Code:** most of it is written by the assistant, not by hand.
