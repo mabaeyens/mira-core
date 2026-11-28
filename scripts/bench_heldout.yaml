@@ -204,3 +204,89 @@ questions:
     notes: |
       Directory-wide search, no file path in the prompt, so it does not exercise the search_files
       file-path fix. It guards against the model getting worse at the case that already worked.
+
+  # ── Slow-case judged questions (written 2026-11-28 before the read_file investigation).
+  # The mechanism sits near the END of a large file, so reading from line 1 is the wrong first move.
+
+  - id: 113
+    difficulty: hard
+    category: heldout-read-reason-late-in-file
+    tools: true
+    thinking: false
+    prompt: "Read the relevant part of {workspace_root}/mlx_lm/models/cache.py and explain how `LRUPromptCache.insert_cache` keeps the cache within its limits. What does it do with the new entry, what does it remove, and in what order does it evict? Quote the relevant code."
+    expected_tool_calls: 1
+    check:
+      tool_present: [read_file]
+      judged: true
+      rubric: |
+        The real mechanism (cache.py, LRUPromptCache.insert_cache, ~lines 2373-2414, in a 2440-line
+        file): it wraps the cache in a CacheEntry whose nbytes is the sum of the caches' nbytes,
+        adds that to the running byte totals, and inserts it into the prompt trie (if an entry for
+        the same tokens existed, that previous entry's bytes are subtracted and its LRU slot
+        removed); it pushes the key onto the LRU under its cache_type. If the cache is trimmable it
+        removes all shorter prefix entries from the trie, since they only take space. It then
+        evicts: once if the number of entries exceeds max_size, and repeatedly while total bytes
+        exceed max_bytes, each time popping from the LRU (CacheOrder.pop, oldest first, taking from
+        the assistant list before user before system depending on their sizes) and deleting that
+        entry from the trie and the counters.
+        2 = covers byte accounting and trie insertion, the removal of prefixes for trimmable
+            caches, and eviction by both max_size and max_bytes through the LRU, with a quotation.
+        1 = right idea (LRU eviction with a byte and a count limit) but misses the prefix removal
+            or the replace-existing handling, or the quoted code is plainly not insert_cache.
+        0 = describes a different mechanism (time-based expiry, no eviction, random eviction).
+        The judge cannot open the file, so it must not rule on whether a quotation is genuine.
+    notes: Late in a 2440-line file; a top-down read costs several windows before the method appears.
+
+  - id: 114
+    difficulty: hard
+    category: heldout-read-reason
+    tools: true
+    thinking: false
+    prompt: "Read the relevant part of {workspace_root}/mlx_lm/generate.py and explain how `SequenceStateMachine.match` advances during generation. How does it use the trie, what happens when a sequence matches, and how can generation end? Quote the relevant code."
+    expected_tool_calls: 1
+    check:
+      tool_present: [read_file]
+      judged: true
+      rubric: |
+        The real mechanism (generate.py, SequenceStateMachine, ~lines 989-1047): each state owns an
+        Aho-Corasick trie built from that state's (sequence, next_state) transitions. match(state,
+        x) advances the node with _step_trie, which follows failure links until the token is found
+        or the root is reached. If the node carries a __match__, the matched sequence is returned
+        and the machine moves to that transition's destination state, resetting to that state's
+        trie root. If the destination state is None the node becomes None, which is how generation
+        ends (for example on EOS). It returns the new (state, node, states) tuple, the matched
+        sequence or None, and the current state.
+        2 = explains per-state Aho-Corasick tries with failure links, the transition on a match,
+            and that a None destination ends generation, with a quotation of match or _step_trie.
+        1 = right idea (state machine over token sequences) but misses the failure links or the
+            None-destination ending, or the quoted code is plainly not this class.
+        0 = describes a different mechanism (regex on decoded text, a fixed stop-token list only).
+        The judge cannot open the file, so it must not rule on whether a quotation is genuine.
+    notes: A class in the middle of a 2277-line file, with its helper functions above it.
+
+  - id: 115
+    difficulty: hard
+    category: heldout-read-reason-late-in-file
+    tools: true
+    thinking: false
+    prompt: "Read the relevant part of {workspace_root}/mlx_lm/models/cache.py and explain how `LRUPromptCache.fetch_nearest_cache` chooses which cached prompt to reuse. What are the cases, what does it return in each, and when does it trim? Quote the relevant code."
+    expected_tool_calls: 1
+    check:
+      tool_present: [read_file]
+      judged: true
+      rubric: |
+        The real mechanism (cache.py, LRUPromptCache.fetch_nearest_cache, ~lines 2351-2371): it
+        searches the trie for the tokens. Exact match: returns a deep copy of that cache and an
+        empty list of remaining tokens. Otherwise, if a LONGER cached prompt shares a common prefix
+        longer than the best shorter match and the cache is trimmable, it deep-copies it, trims it
+        down to the common prefix (capped at len(tokens)-1) and returns the cache with the tokens
+        after that prefix. Otherwise, if a SHORTER cached prompt exists, it returns a deep copy of
+        it and the tokens after that shorter length. Failing all of these it returns (None, tokens).
+        2 = names all four outcomes (exact, longer-with-trim, shorter, none), says trimming happens
+            only for the longer case and only if trimmable, and quotes the method.
+        1 = right idea (nearest-prefix lookup) but misses one of the cases or the trimmable condition,
+            or the quoted code is plainly not this method.
+        0 = describes a different mechanism (hash lookup of the whole prompt only, no reuse).
+        The judge cannot open the file, so it must not rule on whether a quotation is genuine.
+    notes: Same late-in-file region as 113, a different method.
+

@@ -54,7 +54,64 @@ def read_file(path: str, root: Optional[str] = None,
         out["truncated"] = True
         out["note"] = (f"Showing lines {start}-{end} of {total}. Use search_files to find "
                        f"what you need, or call read_file again with start_line={end + 1}.")
+        if start == 1:
+            outline = _outline(lines)
+            if outline:
+                out["outline"] = outline
+                out["note"] += (" `outline` lists the file's definitions as 'line: text'; "
+                                "call read_file with start_line set to one of those lines to jump there.")
     return out
+
+
+_DEF_RE = re.compile(
+    r"^(?P<indent> *)(?:async\s+def|def|class|func|fn|function|struct|enum|interface|impl|trait|protocol|extension"
+    r"|export\s+(?:default\s+)?(?:async\s+)?(?:function|class))\b"
+)
+OUTLINE_MAX_CHARS = 2_500
+OUTLINE_NESTED_FITS_CHARS = 1_500  # include indented defs (methods) only when the whole outline stays this small
+OUTLINE_LINE_CHARS = 100
+
+
+def _evenly(entries: list, budget: int) -> list:
+    """Pick entries spread across the whole list until the character budget is spent, so a cut
+    never silently drops the END of the file (the part a model most needs to reach)."""
+    total = sum(len(e[1]) + 1 for e in entries)
+    if total <= budget:
+        return list(entries)
+    keep = max(1, int(len(entries) * budget / total))
+    step = len(entries) / keep
+    picked = [entries[int(k * step)] for k in range(keep)]
+    if picked[-1] is not entries[-1]:  # the last definition is where a model most often needs to land
+        picked[-1] = entries[-1]
+    return picked
+
+
+def _outline(lines: list) -> list:
+    """Definition lines of a large file as 'line: text', so a first read of a big file can jump
+    straight to the right window instead of paging from the top or guessing a search pattern.
+
+    Language-agnostic by keyword. Kept small on purpose: the outline is prefilled on this step
+    and re-read on every later one, and a version listing every method (about 2k tokens on a
+    2,400-line file) made questions answerable from the top of the file slower. So it lists
+    top-level definitions only, sampled evenly (always keeping the last) when they exceed the
+    budget, and adds indented ones only when the whole outline is tiny. File order is kept."""
+    top, nested = [], []
+    for i, line in enumerate(lines, 1):
+        m = _DEF_RE.match(line)
+        if not m:
+            continue
+        entry = (i, f"{i}: {line.strip()[:OUTLINE_LINE_CHARS]}")
+        indent = len(m.group("indent"))
+        if indent == 0:
+            top.append(entry)
+        elif indent <= 4:
+            nested.append(entry)
+    everything = sum(len(e[1]) + 1 for e in top + nested)
+    if everything <= OUTLINE_NESTED_FITS_CHARS:
+        chosen = top + nested
+    else:  # top level only: a class line gets the model to the right window, where the methods are
+        chosen = _evenly(top, OUTLINE_MAX_CHARS)
+    return [e[1] for e in sorted(chosen)]
 
 
 def write_file(path: str, content: str, root: Optional[str] = None) -> Dict[str, Any]:

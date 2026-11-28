@@ -114,6 +114,47 @@ def test_search_files_finds_match(ws):
     assert result["matches"][0]["line"] == 1
 
 
+def _big_py(ws, n_funcs=300):
+    body = "".join(f"def f{i}():\n    return {i}\n\n\n" for i in range(n_funcs))
+    (ws / "big.py").write_text(body + "class Tail:\n    def last_method(self):\n        pass\n")
+
+
+def test_read_file_first_window_of_big_file_carries_an_outline(ws):
+    from core import fs_tools
+    _big_py(ws)
+    r = fs_tools.read_file("big.py")
+    assert r["truncated"] is True and "outline" in r
+    assert any(e.endswith("class Tail:") for e in r["outline"])  # the END of the file is reachable
+    line, text = r["outline"][0].split(": ", 1)
+    assert text == "def f0():" and line == "1"
+
+
+def test_read_file_outline_lines_are_real_line_numbers(ws):
+    from core import fs_tools
+    _big_py(ws)
+    lines = (ws / "big.py").read_text().splitlines()
+    for entry in fs_tools.read_file("big.py")["outline"]:
+        n, text = entry.split(": ", 1)
+        assert lines[int(n) - 1].strip().startswith(text.split("(")[0])
+
+
+def test_read_file_outline_is_bounded_and_keeps_the_tail(ws):
+    from core import fs_tools
+    _big_py(ws, n_funcs=3000)
+    out = fs_tools.read_file("big.py")["outline"]
+    assert sum(len(e) + 1 for e in out) <= fs_tools.OUTLINE_MAX_CHARS + 200
+    last_n = int(out[-1].split(": ", 1)[0])
+    assert last_n > 12000  # sampled across the file, not cut off after the first few thousand chars
+
+
+def test_read_file_small_file_and_later_windows_have_no_outline(ws):
+    from core import fs_tools
+    (ws / "small.py").write_text("def a():\n    pass\n")
+    assert "outline" not in fs_tools.read_file("small.py")
+    _big_py(ws)
+    assert "outline" not in fs_tools.read_file("big.py", start_line=401)
+
+
 def test_search_files_accepts_a_single_file_path(ws):
     """A file path used to return an empty result (rglob on a file yields nothing)."""
     from core import fs_tools

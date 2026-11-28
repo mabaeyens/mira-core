@@ -92,7 +92,8 @@ READ_FILE_TOOL = {
         "name": "read_file",
         "description": (
             "Read a file in the workspace. Path is relative to the workspace root. Returns at most "
-            "400 lines; for a larger file the result says so and gives the next start_line. "
+            "400 lines; for a larger file the result says so, gives the next start_line, and lists the "
+            "file's definitions with line numbers (`outline`) so you can jump straight to one. "
             "To find one function in a big file, use search_files first, then read that range."
         ),
         "parameters": {
