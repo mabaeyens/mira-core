@@ -2,7 +2,9 @@
 
 A local AI assistant with autonomous web search, file attachments (PDF/HTML/images/text), and RAG for large documents. Available as a CLI tool and a local web interface with streaming markdown responses.
 
-Runs entirely on local inference — no cloud APIs, no API keys. The default backend is **mira-mlx**, Mira's own MLX-based inference server (bundled, no extra app to install); [oMLX](https://omlx.ai) is the supported alternative, and mlx-lm and vllm-mlx also work. RAG embeddings use `sentence-transformers` (`nomic-ai/nomic-embed-text-v1.5`) locally — no external services required.
+Inference, embeddings and reranking run locally, with no cloud model API and no API key. Web search and page fetches do go out to the internet (see Features). The default backend is **mira-mlx**, Mira's own MLX-based inference server (bundled, no extra app to install); [oMLX](https://omlx.ai) is the alternative, and mlx-lm and vllm-mlx can also be selected. RAG embeddings use `sentence-transformers` (`nomic-ai/nomic-embed-text-v1.5`) locally.
+
+I'm not a software engineer. I build Mira with AI coding assistants (see [Development Workflow](#development-workflow)), and it is a personal project, so expect rough edges. It comes with no warranty (see [License](#license)).
 
 See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 
@@ -14,7 +16,7 @@ for an overview and TestFlight access, or the
 
 ## Testing Mira
 
-Mira is public and ready for testing. Two ways in: the apps (iPhone/iPad/Mac via
+Mira is public and still early, and I'd like people to try it. Two ways in: the apps (iPhone/iPad/Mac via
 TestFlight at [askmira.es](https://askmira.es), easiest), or this repo (run the
 backend yourself; Apple Silicon, and the models are big, so check the preflight below).
 
@@ -25,18 +27,19 @@ in [Issues](https://github.com/mabaeyens/mira-core/issues/new/choose). I read bo
 
 ## Features
 
-- **Autonomous Search**: Model searches the web via Brave Search and fetches full page content when snippets aren't enough (Jina fallback for JS-rendered pages) — sources are shown as clickable links
+- **Autonomous Search**: Model searches the web (DuckDuckGo by default, Brave when you set `brave_api_key`) and fetches full page content when snippets aren't enough. As a last resort for JS-rendered pages the URL is sent to Jina Reader (`r.jina.ai`), a third-party service. Sources are shown as clickable links
 - **Streaming responses**: Tokens buffered and rendered as formatted markdown
 - **Two interfaces**: Rich CLI and local web UI (FastAPI + SSE)
-- **File attachments**: PDFs (RAG), HTML, images, text/code files — attach a screenshot and ask about it; tested with books up to 34 MB. Images take one of two paths: OCR (default — the text is extracted with `tesseract` and folded into the prompt, which is cheaper and works well for error dialogs, menus and terminal output), or real vision. omlx always reads images directly; mira-mlx does too when you set `mira_mlx_vision: true`, which loads the Qwen3.6 checkpoint's own vision tower at a cost of about 1.1 GB
+- **File attachments**: PDFs (RAG), HTML, images, text/code files — attach a screenshot and ask about it. Images take one of two paths: OCR (default — the text is extracted with `tesseract` and folded into the prompt, which is cheaper and works well for error dialogs, menus and terminal output), or real vision. omlx always reads images directly; mira-mlx does too when you set `mira_mlx_vision: true`, which loads the Qwen3.6 checkpoint's own vision tower at a cost of about 1.1 GB
 - **RAG**: Large documents chunked, embedded, reranked with Qwen3-Reranker-0.6B-4bit (mlx, in-process) — retrieved automatically on every turn, with hallucination guard for meta-queries (summarize, translate)
-- **Adaptive thinking**: Qwen3.6-35B uses extended reasoning on complex questions; suppressed automatically for trivial queries — zero overhead (≤14ms warm)
-- **Native speculative decoding**: mira-mlx can run a Qwen3.5/3.6 checkpoint's own multi-token-prediction (MTP) head as a self-speculator for faster generation (~1.2–1.3× on the MoE, lossless with the runaway guard) — no external app. Off by default; needs an MTP-equipped model (`mira_mlx_mtp_enabled`, see [`docs/multi-token-prediction.md`](docs/multi-token-prediction.md))
-- **Multiple model families**: Qwen3.6 (MoE, the primary default) and Mistral-family models (Ministral 3 14B) both fully supported, including tool-calling — pick per-conversation from the model picker
+- **Adaptive thinking**: Qwen3.6-35B uses extended reasoning on complex questions; a heuristic in `core/orchestrator.py` skips it for trivial queries
+- **Native speculative decoding**: mira-mlx can run a Qwen3.5/3.6 checkpoint's own multi-token-prediction (MTP) head as a self-speculator for faster generation, with no external app. Off unless `mira_mlx_mtp_enabled` is set, and it needs an MTP-equipped model. My measurements on one M5 Mac are in [`docs/multi-token-prediction.md`](docs/multi-token-prediction.md) (1.38× on the MoE there); I haven't tested other hardware
+- **Multiple model families**: Qwen3.6 (MoE, the default) and Mistral-family models (Ministral 3 14B) are both supported, including tool calls. I develop and run mostly on Qwen3.6, so Ministral gets less testing. Pick per conversation from the model picker
+- **Agent tools**: the model can read, write, edit and search files in a workspace and run shell commands, subject to the access controls below
 - **Conversation search**: Search past conversations by content — model can call `search_conversations()` or use the `/conversations/search` API endpoint
 - **Scheduled reminders**: Set reminders in natural language; delivered via macOS Notification Center
 - **Temp workspace**: Model can read and write files in a per-session temp directory when no project is open
-- **Private**: Runs entirely on your local machine — no cloud APIs, no telemetry
+- **Local by design**: the model, embeddings and reranker run on your machine, and I found no telemetry code in the server. The exceptions are web search and page fetches, and the one-time downloads from HuggingFace
 
 ## Requirements
 
@@ -80,8 +83,7 @@ Homebrew's sandbox has no network at build time. Details in `packaging/homebrew/
 The one-liner runs the **recommended install** and ends with a running server: it
 installs `uv`, syncs the dependencies, writes a tuned `mira.yaml` (a smaller model on Macs
 under 32 GB), downloads the model with the MTP head, installs the LaunchAgent, waits until
-the server answers, and prints the URL (`http://localhost:8000`). The model unloads when
-idle and wakes on the next request. Change any setting afterwards in `mira.yaml`.
+the server answers, and prints the URL (`http://localhost:8000`). It sets `engine_idle_unload_minutes: 15` in `mira.yaml`, so the model unloads after 15 idle minutes and wakes on the next request (the code default is off). Change any setting afterwards in `mira.yaml`.
 
 To install only the software and decide the rest yourself, pass `--minimal`; other flags
 follow `-s --` on the curl one-liner:
@@ -127,7 +129,7 @@ managed automatically by the server. `uv sync` pulls its dependencies as part of
 normal install; there's no separate GUI app to download or model library to configure.
 
 If you'd rather use [oMLX](https://omlx.ai) instead (a separate GUI app with its own
-model library, `~0ms` TTFT after warm-up), it's still fully supported — download it
+model library), it's still supported — download it
 from [github.com/jundot/omlx/releases](https://github.com/jundot/omlx/releases), load
 a model in its library, and set `backend: omlx` in `mira.yaml`.
 
@@ -160,8 +162,9 @@ alternatives.
 ### Access control
 
 The server exposes tools that **run shell commands and read/write files**, so a sniffed
-credential = full remote code execution. Network exposure is therefore locked down by
-default and never sends anything sensitive in plaintext:
+credential = full remote code execution. Network exposure is therefore restricted by
+default, as described below. These controls have had no independent security audit, so
+treat them accordingly and don't expose Mira to the open internet:
 
 - **No token set (default):** the server binds **`127.0.0.1` only** and refuses to
   expose a non-loopback interface. Not reachable from other devices.
@@ -290,8 +293,8 @@ context_window: 65536
 | `brave_api_key` | unset | Makes Brave the primary search provider instead of the DuckDuckGo fallback |
 | `mira_mlx_vision` | `false` | Read image attachments with the model's own vision tower instead of OCR (mira-mlx only) |
 
-Those are the ones most people touch. There are **45 in total**, covering sampling, thinking
-budget, the shell sandbox, MoE expert offload and the opt-in performance flags — all listed with
+Those are the ones most people touch. There are many more, covering sampling, thinking
+budget, the shell sandbox, MoE expert offload and the opt-in performance flags, all listed with
 their defaults in **[docs/configuration.md](docs/configuration.md)**, and annotated with the
 reasoning behind the awkward ones in `mira.yaml.example` itself.
 
@@ -301,7 +304,7 @@ them.
 
 ## Testing
 
-All model, search, and fetch calls are mocked — no inference server needed to run tests.
+Most tests mock the model, search and fetch calls, so no inference server is needed for them. Some (about 20 files) exercise `mlx` directly and need Apple Silicon. Run the suite in two halves with the production server stopped (see `CLAUDE.md`).
 
 ```bash
 uv run pytest                                              # all tests
@@ -309,17 +312,15 @@ uv run pytest tests/test_queries.py::test_toggle_verbose  # single test
 uv run pytest tests/test_cancel.py                        # cancel/stop tests only
 ```
 
-Tests cover: search trigger behaviour, `fetch_url` dispatch, intermediate-chunk tool calls (`accumulated_tool_calls`), RAG threshold bypass for same-turn attachments, verbose toggle, conversation reset, stop/cancel endpoint, event stream abort, history rollback on cancel, stats event emission, token count capture, context % bounds.
+Among other things the tests cover: search trigger behaviour, `fetch_url` dispatch, intermediate-chunk tool calls (`accumulated_tool_calls`), RAG threshold bypass for same-turn attachments, verbose toggle, conversation reset, stop/cancel endpoint, event stream abort, history rollback on cancel, stats event emission, token count capture, context % bounds.
 
 ## Development Workflow
 
-This project is the result of a strategic collaboration between human design and AI-assisted code generation.
+I'm not a software engineer. I build Mira with AI coding assistants, mainly Claude Code, which writes most of the code from my instructions.
 
-- **Architecture & Logic:** Fully defined by the author. This includes system structure, business rules, data flow, and implementation strategy.
-- **Code Generation:** The syntactic implementation and line-by-line code writing was performed by **Claude Code**, following precise and iterative instructions provided by the author.
-- **Supervision & Refinement:** All code was manually reviewed, tested, and adjusted to ensure quality, consistency, and compliance with project standards.
-
-This approach demonstrates the ability to direct advanced AI tools to accelerate development without sacrificing creative control or technical quality.
+- **Direction:** I decide what Mira does and how it should behave, and I test it on my own Mac.
+- **Code:** most of it is written by the assistant. I don't review every line, and I can't promise it is free of bugs or security flaws.
+- **Checks:** a test suite and measurements on my own hardware (the benchmark scripts are in `scripts/`, results in `docs/`). They find problems. They don't prove there are none.
 
 ## Acknowledgements
 
@@ -343,7 +344,7 @@ Mira is built on a lot of other people's work. This is what it leans on, what it
 
 This project is licensed under the **MIT License**. You can find the full text in the [`LICENSE`](./LICENSE) file.
 
-> **Note on authorship:** Although much of the source code was generated by an AI, the creative direction, architecture, and final integration are human work. Usage rights are granted under the terms of the MIT License.
+> **No warranty, AI-assisted code:** much of the source was generated by an AI assistant under my direction. The software is provided as is, as the MIT License says, and you use it at your own risk. Usage rights are granted under the terms of the MIT License.
 
 ## Contributing
 
