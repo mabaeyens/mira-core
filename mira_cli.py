@@ -511,11 +511,20 @@ def _ram_gb() -> float:
         return 0.0
 
 
-def apply_profile(name: str) -> int:
+BIG_MODEL = "mlx-community/Qwen3.6-35B-A3B-4bit"
+# ~2.3 GB, ungated, instruct-only (no thinking mode). Just good enough to try Mira, or to
+# show it to App Review, without a 9 to 19 GB download first.
+QUICKSTART_MODEL = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+
+
+def apply_profile(name: str, force_model: bool = False) -> int:
     """Write the tuned out-of-the-box settings into mira.yaml. Never overrides a key the
-    user already set (re-running is safe). Prints the model the install should fetch:
-    the 35B MoE (+MTP head) from 32 GB up, a 14B dense model below that."""
-    if name != "recommended":
+    user already set (re-running is safe), except `model`, `context_window` and
+    `mira_mlx_vision` when the caller asks for them explicitly: `quickstart` always does,
+    and `recommended` does with force_model (leaving quick start for the full model).
+    Prints the model the install should fetch: the 35B MoE (+MTP head) from 32 GB up, a
+    14B dense model below that, or the small quick-start model."""
+    if name not in ("recommended", "quickstart"):
         print(f"{RED}unknown profile: {name}{RESET}")
         return 1
     ram = _ram_gb()
@@ -523,15 +532,26 @@ def apply_profile(name: str) -> int:
     keep = {"mira_mlx_kv_bits": "4", "boundary_snapshot": "true",
             "repetition_penalty": "1.15", "repetition_context_size": "64",
             "engine_idle_unload_minutes": "15", "proactive_decompress": "false"}
-    if big:
+    forced: dict[str, str] = {}
+    if name == "quickstart":
+        forced = {"model": QUICKSTART_MODEL, "context_window": "16384", "mira_mlx_vision": "false"}
+        keep["engine_idle_unload_minutes"] = "10"
+    elif big:
         keep["mira_mlx_vision"] = "true"
+        if force_model:
+            forced = {"model": BIG_MODEL, "context_window": "32768", "mira_mlx_vision": "true"}
     else:
         keep.update({"model": SMALL_MODEL, "context_window": "32768", "mira_mlx_vision": "false",
                      "engine_idle_unload_minutes": "10"})
+        if force_model:
+            forced = {"model": SMALL_MODEL, "context_window": "32768", "mira_mlx_vision": "false"}
     for k, v in keep.items():
         _set_yaml_scalar(k, v, only_if_unset=True)
-    print(f"{GREEN}Recommended profile applied{RESET} ({ram:.0f} GB RAM: "
-          f"{'35B + MTP' if big else '14B dense, fits this Mac'})")
+    for k, v in forced.items():
+        _set_yaml_scalar(k, v)
+    label = ("quick start, small model" if name == "quickstart"
+             else "35B + MTP" if big else "14B dense, fits this Mac")
+    print(f"{GREEN}{name.capitalize()} profile applied{RESET} ({ram:.0f} GB RAM: {label})")
     return 0
 
 
@@ -560,7 +580,9 @@ def main() -> None:
                          help="with --mtp: point mira.yaml at the MTP model and enable it")
 
     p_prof = sub.add_parser("profile", help="apply a tuned settings profile to mira.yaml")
-    p_prof.add_argument("name", choices=["recommended"])
+    p_prof.add_argument("name", choices=["recommended", "quickstart"])
+    p_prof.add_argument("--force-model", action="store_true",
+                        help="with recommended: replace the model key (leave quickstart for the full model)")
 
     p_pre = sub.add_parser("preflight", help="check disk + memory before install")
     p_pre.add_argument("--include", action="append", default=[], choices=list(COMPONENTS),
@@ -584,7 +606,7 @@ def main() -> None:
     elif args.cmd == "fetch-model":
         sys.exit(fetch_model(args.model or args.model_pos, args.mtp, args.write_config))
     elif args.cmd == "profile":
-        sys.exit(apply_profile(args.name))
+        sys.exit(apply_profile(args.name, args.force_model))
     elif args.cmd == "preflight":
         sys.exit(preflight(args.include, args.yes, args.force))
     else:
