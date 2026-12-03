@@ -533,18 +533,23 @@ def apply_profile(name: str, force_model: bool = False) -> int:
             "repetition_penalty": "1.15", "repetition_context_size": "64",
             "engine_idle_unload_minutes": "15", "proactive_decompress": "false"}
     forced: dict[str, str] = {}
+    # The shared defaults (4-bit KV cache, repetition penalty 1.15) are tuned for the big models.
+    # On a 4B model they produced refusals and garbled words (checked 2026-12-03), so quick start
+    # loosens both, and leaving it for a full model puts them back.
+    tuned = {"mira_mlx_kv_bits": keep["mira_mlx_kv_bits"], "repetition_penalty": keep["repetition_penalty"]}
     if name == "quickstart":
-        forced = {"model": QUICKSTART_MODEL, "context_window": "16384", "mira_mlx_vision": "false"}
+        forced = {"model": QUICKSTART_MODEL, "context_window": "16384", "mira_mlx_vision": "false",
+                  "mira_mlx_kv_bits": "8", "repetition_penalty": "1.0"}
         keep["engine_idle_unload_minutes"] = "10"
     elif big:
         keep["mira_mlx_vision"] = "true"
         if force_model:
-            forced = {"model": BIG_MODEL, "context_window": "32768", "mira_mlx_vision": "true"}
+            forced = {"model": BIG_MODEL, "context_window": "32768", "mira_mlx_vision": "true", **tuned}
     else:
         keep.update({"model": SMALL_MODEL, "context_window": "32768", "mira_mlx_vision": "false",
                      "engine_idle_unload_minutes": "10"})
         if force_model:
-            forced = {"model": SMALL_MODEL, "context_window": "32768", "mira_mlx_vision": "false"}
+            forced = {"model": SMALL_MODEL, "context_window": "32768", "mira_mlx_vision": "false", **tuned}
     for k, v in keep.items():
         _set_yaml_scalar(k, v, only_if_unset=True)
     for k, v in forced.items():

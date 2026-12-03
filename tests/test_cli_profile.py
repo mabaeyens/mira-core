@@ -27,6 +27,9 @@ def test_quickstart_always_sets_the_small_model(cfg, monkeypatch, ram):
     assert value(cfg, "model") == mira_cli.QUICKSTART_MODEL
     assert value(cfg, "context_window") == "16384"
     assert value(cfg, "mira_mlx_vision") == "false"
+    # A 4B model needs gentler sampling than the 35B defaults.
+    assert value(cfg, "repetition_penalty") == "1.0"
+    assert value(cfg, "mira_mlx_kv_bits") == "8"
 
 
 def test_recommended_keeps_an_existing_model(cfg, monkeypatch):
@@ -43,6 +46,8 @@ def test_force_model_leaves_quickstart_for_the_full_model(cfg, monkeypatch, ram,
     mira_cli.apply_profile("recommended", force_model=True)
     assert value(cfg, "model") == expected
     assert value(cfg, "context_window") == "32768"
+    assert value(cfg, "repetition_penalty") == "1.15"
+    assert value(cfg, "mira_mlx_kv_bits") == "4"
 
 
 def test_unknown_profile_is_rejected(cfg):
